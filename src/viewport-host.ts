@@ -133,7 +133,9 @@ export function createViewportHostComponent(
 			const bodyHeight = Math.max(4, totalRows - chromeRows);
 
 			const rawBody = viewport
-				? viewport.renderBody(safeWidth, bodyHeight, options.theme)
+				? viewport.renderBody(safeWidth, bodyHeight, options.theme, {
+						inputFocused: !switcherFocused,
+					})
 				: [options.theme.fg("dim", `Loading ${activeViewId(state)}…`)];
 
 			const lines: string[] = [];

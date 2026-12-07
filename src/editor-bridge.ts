@@ -8,6 +8,7 @@ export interface EditorDockBridge {
 }
 
 interface InspectableEditor extends EditorComponent {
+	focused?: boolean;
 	getCursor?(): { readonly line: number; readonly col: number };
 	isShowingAutocomplete?(): boolean;
 }
@@ -61,9 +62,25 @@ export function wrapEditorWithDockBridge(
 		}
 	}
 
+	function render(width: number): readonly string[] {
+		if (!bridge.isDockFocused() || typeof inspectable.focused !== "boolean") {
+			return inner.render(width);
+		}
+		// Temporarily suppress the editor's block cursor while focus lives in the
+		// below-input dock so only the dock row is visibly focused.
+		const previous = inspectable.focused;
+		inspectable.focused = false;
+		try {
+			return inner.render(width);
+		} finally {
+			inspectable.focused = previous;
+		}
+	}
+
 	return new Proxy(inner, {
 		get(target, prop, receiver) {
 			if (prop === "handleInput") return handleInput;
+			if (prop === "render") return render;
 			const value = Reflect.get(target, prop, receiver);
 			return typeof value === "function" ? value.bind(target) : value;
 		},

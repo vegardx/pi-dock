@@ -23,6 +23,7 @@ export {
 	type DockSwitchViewPayload,
 	type DockViewport,
 	type DockViewportHostContext,
+	type DockViewportRenderContext,
 	MAIN_VIEW_ID,
 	notifyDockChange,
 	queryDockHost,
