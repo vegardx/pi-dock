@@ -605,6 +605,32 @@ describe("pi-dock extension integration", () => {
 		requestDockSwitch(events, MAIN_VIEW_ID);
 		await Promise.resolve();
 
+		// When a footer attaches in default afterFooter mode, lines move from
+		// the belowEditor widget into the footer slot with zero duplication.
+		let renderAfterFooter:
+			| ((width: number, theme: Theme) => string[])
+			| undefined;
+		let detachFooter: (() => void) | undefined;
+		const footerRequestRender = vi.fn();
+		events.emit(DOCK_CHANNELS.footerAttach, {
+			version: DOCK_PROTOCOL_VERSION,
+			requestRender: footerRequestRender,
+			onAttached(
+				renderLines: (width: number, theme: Theme) => string[],
+				dispose: () => void,
+			) {
+				renderAfterFooter = renderLines;
+				detachFooter = dispose;
+			},
+		});
+		expect(widget?.render(80)).toEqual([]);
+		const footerLines = renderAfterFooter?.(80, createPlainTheme()) ?? [];
+		expect(footerLines.join("\n")).toContain("● main");
+		expect(footerLines.join("\n")).toContain("○ reviewer");
+
+		detachFooter?.();
+		expect(widget?.render(80)?.join("\n")).toContain("● main");
+
 		disposeProvider();
 	});
 });

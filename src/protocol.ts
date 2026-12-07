@@ -15,7 +15,21 @@ export const DOCK_CHANNELS = {
 	registerProvider: "pi-dock:v1:register-provider",
 	notify: "pi-dock:v1:notify",
 	switchView: "pi-dock:v1:switch-view",
+	footerAttach: "pi-dock:v1:footer-attach",
 } as const;
+
+export type DockPlacement = "afterFooter" | "beforeFooter";
+
+export interface DockFooterAttachPayload {
+	readonly version: typeof DOCK_PROTOCOL_VERSION;
+	/** Called by pi-dock when its lines change so the footer re-renders. */
+	readonly requestRender: () => void;
+	/** Called by pi-dock with the renderer that produces lines to append after the footer. */
+	onAttached(
+		renderLines: (width: number, theme: Theme) => string[],
+		dispose: () => void,
+	): void;
+}
 
 export const MAIN_VIEW_ID = "main" as const;
 

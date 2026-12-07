@@ -3,10 +3,11 @@ export {
 	type EditorDockBridge,
 	wrapEditorWithDockBridge,
 } from "./editor-bridge.js";
-export { DOCK_WIDGET_KEY, default } from "./extension.js";
+export { DOCK_WIDGET_KEY, default, parseDockPlacement } from "./extension.js";
 export {
 	DOCK_CHANNELS,
 	DOCK_PROTOCOL_VERSION,
+	type DockFooterAttachPayload,
 	type DockHostInfo,
 	type DockHostQueryPayload,
 	type DockItem,
@@ -15,6 +16,7 @@ export {
 	type DockItemProgress,
 	type DockItemStatus,
 	type DockNotifyPayload,
+	type DockPlacement,
 	type DockProvider,
 	type DockProviderSection,
 	type DockRegisterProviderPayload,

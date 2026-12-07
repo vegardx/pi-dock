@@ -2,6 +2,8 @@ import {
 	CustomEditor,
 	type ExtensionAPI,
 	type ExtensionContext,
+	SettingsManager,
+	type Theme,
 } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import { renderDockLines } from "./dock-view.js";
@@ -9,7 +11,9 @@ import { wrapEditorWithDockBridge } from "./editor-bridge.js";
 import {
 	DOCK_CHANNELS,
 	DOCK_PROTOCOL_VERSION,
+	type DockFooterAttachPayload,
 	type DockHostQueryPayload,
+	type DockPlacement,
 	type DockProvider,
 	type DockRegisterProviderPayload,
 	type DockSwitchViewPayload,
@@ -36,12 +40,44 @@ import { createViewportHostComponent } from "./viewport-host.js";
 export const DOCK_WIDGET_KEY = "pi-dock";
 const TICK_INTERVAL_MS = 1_000;
 
+export function parseDockPlacement(raw: unknown): DockPlacement {
+	return raw === "beforeFooter" ? "beforeFooter" : "afterFooter";
+}
+
+function readDockPlacement(ctx: ExtensionContext): DockPlacement {
+	try {
+		const cwd = ctx.cwd ?? process.cwd();
+		const projectTrusted =
+			typeof ctx.isProjectTrusted === "function"
+				? ctx.isProjectTrusted()
+				: false;
+		const manager = SettingsManager.create(cwd, undefined, { projectTrusted });
+		const pick = (raw: unknown): unknown => {
+			if (!raw || typeof raw !== "object") return undefined;
+			const ec = (raw as { extensionConfig?: unknown }).extensionConfig;
+			if (!ec || typeof ec !== "object") return undefined;
+			const dock = (ec as Record<string, unknown>)["pi-dock"];
+			if (!dock || typeof dock !== "object") return undefined;
+			return (dock as Record<string, unknown>).placement;
+		};
+		const projectVal = projectTrusted
+			? pick(manager.getProjectSettings())
+			: undefined;
+		const globalVal = pick(manager.getGlobalSettings());
+		return parseDockPlacement(projectVal ?? globalVal);
+	} catch {
+		return "afterFooter";
+	}
+}
+
 export default function piDockExtension(pi: ExtensionAPI): void {
 	const providers = new Map<string, DockProvider>();
 	let state: DockState = createInitialDockState();
 	let activeCtx: ExtensionContext | undefined;
 	let widgetTui: TUI | undefined;
 	let tickTimer: ReturnType<typeof setInterval> | undefined;
+	let placement: DockPlacement = "afterFooter";
+	let footerHost: { readonly requestRender: () => void } | undefined;
 
 	let activeViewport: DockViewport | undefined;
 	let activeViewportId: string | undefined;
@@ -70,7 +106,12 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 
 	function requestRender(): void {
 		widgetTui?.requestRender();
+		footerHost?.requestRender();
 		overlayTui?.requestRender();
+	}
+
+	function rendersInFooter(): boolean {
+		return placement === "afterFooter" && footerHost !== undefined;
 	}
 
 	function syncTickTimer(snap: DockSnapshot): void {
@@ -347,6 +388,7 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 						tui.requestRender();
 					},
 					render(width: number): string[] {
+						if (rendersInFooter()) return [];
 						return renderDockLines(state, snapshot(), width, theme);
 					},
 					dispose(): void {
@@ -359,6 +401,30 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 	}
 
 	// Protocol listeners live for the lifetime of the extension.
+	pi.events.on(DOCK_CHANNELS.footerAttach, (raw) => {
+		const payload = raw as DockFooterAttachPayload | undefined;
+		if (
+			!payload ||
+			payload.version !== DOCK_PROTOCOL_VERSION ||
+			typeof payload.onAttached !== "function" ||
+			typeof payload.requestRender !== "function"
+		) {
+			return;
+		}
+		const hostEntry = { requestRender: payload.requestRender };
+		footerHost = hostEntry;
+		const renderLines = (width: number, theme: Theme): string[] => {
+			if (placement !== "afterFooter") return [];
+			return renderDockLines(state, snapshot(), width, theme);
+		};
+		payload.onAttached(renderLines, () => {
+			if (footerHost === hostEntry) {
+				footerHost = undefined;
+				requestRender();
+			}
+		});
+		requestRender();
+	});
 	pi.events.on(DOCK_CHANNELS.hostQuery, (raw) => {
 		const payload = raw as DockHostQueryPayload | undefined;
 		if (!payload || typeof payload.respond !== "function") return;
@@ -406,6 +472,8 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 		const generation = sessionGeneration;
 		closeToMain();
 		activeCtx = ctx;
+		footerHost = undefined;
+		placement = readDockPlacement(ctx);
 		state = createInitialDockState();
 		if (!ctx.hasUI) return;
 
