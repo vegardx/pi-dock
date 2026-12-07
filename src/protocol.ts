@@ -92,9 +92,18 @@ export interface DockViewportHostContext {
 	notify(message: string, type?: "info" | "warning" | "error"): void;
 }
 
+export interface DockViewportRenderContext {
+	readonly inputFocused: boolean;
+}
+
 export interface DockViewport {
 	/** Render the viewport body above the symmetric bottom session list. */
-	renderBody(width: number, height: number, theme: Theme): string[];
+	renderBody(
+		width: number,
+		height: number,
+		theme: Theme,
+		context?: DockViewportRenderContext,
+	): string[];
 	/** Optional quiet hint line shown right above the bottom session list. */
 	renderHint?(width: number, theme: Theme): string;
 	/**

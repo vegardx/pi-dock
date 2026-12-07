@@ -344,8 +344,10 @@ describe("pi-dock viewport host", () => {
 		const closed = vi.fn();
 		const selected = vi.fn();
 
+		const observedInputFocus: boolean[] = [];
 		const viewport: DockViewport = {
-			renderBody: (_w, height) => {
+			renderBody: (_w, height, _theme, ctx) => {
+				observedInputFocus.push(ctx?.inputFocused ?? true);
 				const out = ["reviewer header", "✓ read src/auth.ts"];
 				while (out.length < height) out.push("");
 				return out;
@@ -369,15 +371,17 @@ describe("pi-dock viewport host", () => {
 
 		expect(host.capturesViewportInput).toBe(true);
 		const rendered = host.render(80);
+		expect(observedInputFocus.at(-1)).toBe(true);
 		expect(rendered).toHaveLength(20);
 		expect(rendered.join("\n")).toContain("reviewer header");
 		expect(rendered.join("\n")).toContain("○ main");
 		expect(rendered.join("\n")).toContain("● reviewer");
 
 		// Press ↓ (not consumed by viewport) -> focuses switcher on the currently
-		// active session (`reviewer`, row 1), so ↑ selects `main` (row 0), and
-		// Enter switches cleanly back to main while preserving switcher focus!
+		// active session (`reviewer`, row 1) and marks viewport input unfocused!
 		host.handleInput?.("\x1b[B");
+		host.render(80);
+		expect(observedInputFocus.at(-1)).toBe(false);
 		host.handleInput?.("\x1b[A");
 		host.handleInput?.("\r");
 		expect(closed).toHaveBeenCalledWith({ keepFocus: true });
@@ -420,13 +424,14 @@ describe("pi-dock editor bridge", () => {
 		const calls: string[] = [];
 
 		const editor = {
+			focused: true,
 			getText: () => text,
 			setText: (next: string) => {
 				text = next;
 			},
 			getCursor: () => ({ line, col: 0 }),
 			isShowingAutocomplete: () => autocomplete,
-			render: () => ["───", `> ${text}`, "───"],
+			render: () => ["───", editor.focused ? `> ${text}▌` : `> ${text}`, "───"],
 			invalidate: () => {},
 			handleInput: (data: string) => {
 				calls.push(data);
@@ -489,8 +494,10 @@ describe("pi-dock editor bridge", () => {
 		wrappedHist.handleInput?.("\x1b[B");
 		expect(focusDock).not.toHaveBeenCalled();
 
-		// 4. While dock is focused, keystrokes route to dock instead of editor.
+		// 4. While dock is focused, editor hides its block cursor and routes keys to dock.
+		expect(wrappedMulti.render(80)[1]).toContain("▌");
 		focused = true;
+		expect(wrappedMulti.render(80)[1]).not.toContain("▌");
 		wrappedMulti.handleInput?.("j");
 		expect(handleDockInput).toHaveBeenCalledWith("j");
 	});
