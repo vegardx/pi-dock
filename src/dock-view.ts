@@ -94,10 +94,10 @@ function renderDockRow(
 
 	if (row.kind === "main") {
 		const styledName = isCurrentView
-			? theme.bold(theme.fg("text", padToWidth("main", nameCol)))
-			: theme.fg("muted", padToWidth("main", nameCol));
+			? theme.bold(theme.fg("text", "main"))
+			: theme.fg("muted", "main");
 		const summary = row.summary ? `  ${theme.fg("dim", row.summary)}` : "";
-		const left = `  ${prefix}${styledName}${summary}`;
+		const left = `${prefix}${styledName}${summary}`;
 		const right = row.metaRight ? theme.fg("dim", row.metaRight) : "";
 		const line = composeTwoColumns(left, right, width);
 		return focused && isSelected ? theme.bg("selectedBg", line) : line;
@@ -132,13 +132,13 @@ function renderDockRow(
 					? "text"
 					: "dim";
 	const summaryPart = item.summary ? theme.fg(summaryColor, item.summary) : "";
-	const left = `  ${prefix}${styledName}  ${progressPart}${summaryPart}`;
+	const left = `${prefix}${styledName}  ${progressPart}${summaryPart}`;
 	const right = item.metaRight ? theme.fg("dim", item.metaRight) : "";
 	const line = composeTwoColumns(left, right, width);
 	return focused && isSelected ? theme.bg("selectedBg", line) : line;
 }
 
-function renderHintHeader(
+function renderSectionHeader(
 	state: DockState,
 	snapshot: DockSnapshot,
 	width: number,
@@ -146,63 +146,54 @@ function renderHintHeader(
 ): string | undefined {
 	const hasBoth = snapshot.sessionRows.length > 0 && snapshot.hasTasks;
 
-	if (!state.focused) {
-		// Unfocused: keep it whisper-quiet like Claude's `↓ to manage`.
-		if (hasBoth) {
-			const taskLabel = snapshot.taskBadge
-				? `tasks ${snapshot.taskBadge}`
-				: `tasks ${snapshot.taskRows.length}`;
-			const left = `  ${theme.fg("dim", taskLabel)}`;
-			const right = theme.fg("dim", "↓ to manage");
-			return composeTwoColumns(left, right, width);
-		}
-		if (snapshot.sessionRows.length > 0) {
-			return composeTwoColumns("", theme.fg("dim", "↓ to manage"), width);
-		}
-		if (snapshot.hasTasks) {
-			const taskLabel = snapshot.taskBadge
-				? `tasks ${snapshot.taskBadge}`
-				: `tasks ${snapshot.taskRows.length}`;
-			const left = `  ${theme.fg("muted", taskLabel)}`;
-			const right = theme.fg("dim", "↓ to manage");
-			return composeTwoColumns(left, right, width);
-		}
+	// When only sessions/workflows exist, show no header chrome at all — just
+	// the clean rows with a single blank breathing line above them.
+	if (!snapshot.hasTasks) {
 		return undefined;
 	}
 
-	// Focused: clean color-only section labels + quiet right-aligned keys.
-	const tabs: string[] = [];
-	if (snapshot.sessionRows.length > 0) {
-		const label = `sessions ${snapshot.sessionRows.length}`;
-		tabs.push(
-			state.activeTab === "sessions"
-				? theme.bold(theme.fg("accent", label))
-				: theme.fg("dim", label),
+	const taskLabel = snapshot.taskBadge
+		? `tasks ${snapshot.taskBadge}`
+		: `tasks ${snapshot.taskRows.length}`;
+
+	if (!state.focused) {
+		return truncateToWidth(
+			theme.fg(hasBoth ? "dim" : "muted", taskLabel),
+			width,
 		);
 	}
-	if (snapshot.hasTasks) {
-		const label = snapshot.taskBadge
-			? `tasks ${snapshot.taskBadge}`
-			: `tasks ${snapshot.taskRows.length}`;
-		tabs.push(
-			state.activeTab === "tasks"
-				? theme.bold(theme.fg("accent", label))
-				: theme.fg("dim", label),
+
+	if (!hasBoth) {
+		const hints = [...snapshot.taskSectionHints, "enter open", "esc back"].join(
+			" · ",
+		);
+		return composeTwoColumns(
+			theme.fg("muted", taskLabel),
+			theme.fg("dim", hints),
+			width,
 		);
 	}
+
+	const sessionsTab =
+		state.activeTab === "sessions"
+			? theme.bold(theme.fg("text", "sessions"))
+			: theme.fg("dim", "sessions");
+	const tasksTab =
+		state.activeTab === "tasks"
+			? theme.bold(theme.fg("text", taskLabel))
+			: theme.fg("dim", taskLabel);
 	const sectionHints =
 		state.activeTab === "tasks"
 			? snapshot.taskSectionHints
 			: snapshot.sessionSectionHints;
-	const hints = [
-		...(hasBoth ? ["tab switch"] : []),
-		"enter open",
-		...sectionHints,
-		"esc back",
-	].join(" · ");
-	const left = `  ${tabs.join("   ")}`;
-	const right = theme.fg("dim", hints);
-	return composeTwoColumns(left, right, width);
+	const hints = ["tab switch", ...sectionHints, "enter open", "esc back"].join(
+		" · ",
+	);
+	return composeTwoColumns(
+		`${sessionsTab}  ${tasksTab}`,
+		theme.fg("dim", hints),
+		width,
+	);
 }
 
 function sliceWindow<T>(
@@ -229,7 +220,10 @@ export function renderDockLines(
 	snapshot: DockSnapshot,
 	width: number,
 	theme: Theme,
-	options?: { readonly forceShowSessions?: boolean },
+	options?: {
+		readonly forceShowSessions?: boolean;
+		readonly leadingSpacer?: boolean;
+	},
 ): string[] {
 	const safeWidth = Math.max(24, width);
 	if (
@@ -240,6 +234,9 @@ export function renderDockLines(
 	}
 
 	const lines: string[] = [];
+	if (options?.leadingSpacer) {
+		lines.push("");
+	}
 	const currentView = activeViewId(state);
 
 	// When unfocused and only tasks exist (no sessions/workflows), stay a quiet
@@ -251,8 +248,9 @@ export function renderDockLines(
 		snapshot.hasTasks &&
 		!state.pinnedTasks
 	) {
-		const header = renderHintHeader(state, snapshot, safeWidth, theme);
-		return header ? [header] : [];
+		const header = renderSectionHeader(state, snapshot, safeWidth, theme);
+		if (header) lines.push(header);
+		return lines;
 	}
 
 	const tab = options?.forceShowSessions
@@ -268,7 +266,9 @@ export function renderDockLines(
 				: state.activeTab;
 	const rows = visibleRowsForTab(tab, snapshot);
 
-	const header = renderHintHeader(state, snapshot, safeWidth, theme);
+	const header = options?.forceShowSessions
+		? undefined
+		: renderSectionHeader(state, snapshot, safeWidth, theme);
 	if (header) lines.push(header);
 
 	if (rows.length === 0) {

@@ -90,14 +90,9 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 		readonly summary: string;
 		readonly metaRight?: string;
 	} {
-		const model = activeCtx?.model;
-		const modelName = model
-			? (model.name || model.id).replace(/^claude\s+/i, "").trim()
-			: undefined;
-		return {
-			summary: "",
-			...(modelName ? { metaRight: modelName } : {}),
-		};
+		// Footer already displays the current model/branch/mode, so `● main`
+		// stays completely clean with zero redundant right-side text.
+		return { summary: "" };
 	}
 
 	function snapshot(): DockSnapshot {
@@ -415,7 +410,9 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 		footerHost = hostEntry;
 		const renderLines = (width: number, theme: Theme): string[] => {
 			if (placement !== "afterFooter") return [];
-			return renderDockLines(state, snapshot(), width, theme);
+			return renderDockLines(state, snapshot(), width, theme, {
+				leadingSpacer: true,
+			});
 		};
 		payload.onAttached(renderLines, () => {
 			if (footerHost === hostEntry) {
