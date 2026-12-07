@@ -13,3 +13,18 @@ Below-input live session deck and full-screen viewport switcher for Pi.
 
 Install as a Pi package in `~/.config/pi/agent/settings.json` (`packages`).
 Extensions register providers via `@vegardx/pi-dock/protocol`.
+
+Optional placement setting in `settings.json`:
+
+```json
+{
+  "extensionConfig": {
+    "pi-dock": {
+      "placement": "afterFooter"
+    }
+  }
+}
+```
+
+- `"afterFooter"` (default): renders after the footer when the active footer attaches via `pi-dock:v1:footer-attach`, falling back to `belowEditor` otherwise.
+- `"beforeFooter"`: renders in `belowEditor`, directly between the input box and the footer.
