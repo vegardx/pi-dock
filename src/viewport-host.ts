@@ -33,9 +33,10 @@ export interface ViewportHostComponent extends Component {
 }
 
 /**
- * Full-screen (`100% × 100%`) viewport container that renders the active
- * subagent or workflow view on top and the symmetric session switcher
- * (always including `main`) right below it.
+ * Full-screen (`100% × 100%`) viewport container that keeps the exact visual
+ * rhythm of the main Pi session: the active viewport owns the transcript,
+ * input box, and status line, and this host appends a clean blank line plus
+ * the symmetric session list (with `○ main` at row 0) right below it.
  */
 export function createViewportHostComponent(
 	options: ViewportHostOptions,
@@ -61,9 +62,10 @@ export function createViewportHostComponent(
 		const rows = currentSessionRows();
 		if (rows.length === 0) return;
 		const currentId = activeViewId(options.getState());
-		// Default to `main` (index 0) when switching from a subagent/workflow so
-		// `↓` + `Enter` returns to main in two keystrokes.
-		switcherIndex = currentId === MAIN_VIEW_ID && rows.length > 1 ? 1 : 0;
+		// Land on the currently active session row so `↑` moves spatially up to
+		// `main` (row 0) and `↓` moves down to the next session below it.
+		const activeIdx = rows.findIndex((row) => row.id === currentId);
+		switcherIndex = activeIdx >= 0 ? activeIdx : 0;
 		switcherFocused = true;
 		options.tui.requestRender();
 	}
@@ -98,7 +100,10 @@ export function createViewportHostComponent(
 				snapshot,
 				safeWidth,
 				options.theme,
-				{ forceShowSessions: true },
+				{
+					forceShowSessions: true,
+					leadingSpacer: true,
+				},
 			);
 			const hintLine = viewport?.renderHint
 				? truncateToWidth(
@@ -106,9 +111,8 @@ export function createViewportHostComponent(
 						safeWidth,
 					)
 				: undefined;
-			const divider = options.theme.fg("borderMuted", "─".repeat(safeWidth));
 
-			const chromeRows = 1 + (hintLine ? 1 : 0) + switcherLines.length;
+			const chromeRows = (hintLine ? 1 : 0) + switcherLines.length;
 			const bodyHeight = Math.max(4, totalRows - chromeRows);
 
 			const rawBody = viewport
@@ -119,7 +123,6 @@ export function createViewportHostComponent(
 			for (let row = 0; row < bodyHeight; row += 1) {
 				lines.push(truncateToWidth(rawBody[row] ?? "", safeWidth));
 			}
-			lines.push(divider);
 			if (hintLine) lines.push(hintLine);
 			for (const line of switcherLines) {
 				lines.push(truncateToWidth(line, safeWidth));
@@ -166,6 +169,10 @@ export function createViewportHostComponent(
 					switcherFocused = false;
 					if (!target || target.id === MAIN_VIEW_ID) {
 						options.onCloseToMain();
+						return;
+					}
+					if (target.id === activeViewId(options.getState())) {
+						options.tui.requestRender();
 						return;
 					}
 					options.onSelectView(target.id);

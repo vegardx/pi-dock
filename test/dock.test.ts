@@ -374,8 +374,11 @@ describe("pi-dock viewport host", () => {
 		expect(rendered.join("\n")).toContain("○ main");
 		expect(rendered.join("\n")).toContain("● reviewer");
 
-		// Press ↓ (not consumed by viewport) -> focuses switcher on `main`, Enter returns to main.
+		// Press ↓ (not consumed by viewport) -> focuses switcher on the currently
+		// active session (`reviewer`, row 1), so ↑ selects `main` (row 0), and
+		// Enter switches cleanly back to main!
 		host.handleInput?.("\x1b[B");
+		host.handleInput?.("\x1b[A");
 		host.handleInput?.("\r");
 		expect(closed).toHaveBeenCalledTimes(1);
 	});
