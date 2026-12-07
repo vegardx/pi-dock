@@ -257,14 +257,26 @@ describe("pi-dock rendering", () => {
 			90,
 			theme,
 		);
-		expect(lines.length).toBe(4);
-		expect(lines.join("\n")).toContain("↓ to manage");
+		expect(lines.length).toBe(3);
+		expect(lines.join("\n")).not.toContain("↓ to manage");
+		expect(lines.join("\n")).not.toContain("sessions ");
 		expect(lines.join("\n")).toContain("● main");
 		expect(lines.join("\n")).toContain("○ general-purpose");
 		expect(lines.join("\n")).toContain("1/3");
 		for (const line of lines) {
 			expect(visibleWidth(line)).toBeLessThanOrEqual(90);
 		}
+
+		// With leadingSpacer (afterFooter mode), adds one clean blank breathing line.
+		const spaced = renderDockLines(
+			createInitialDockState(),
+			snapshot,
+			90,
+			theme,
+			{ leadingSpacer: true },
+		);
+		expect(spaced[0]).toBe("");
+		expect(spaced[1]).toContain("● main");
 	});
 
 	it("keeps tasks-only collapsed to a single quiet line until focused or pinned", () => {
