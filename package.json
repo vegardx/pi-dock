@@ -1,0 +1,59 @@
+{
+	"name": "@vegardx/pi-dock",
+	"version": "0.1.0",
+	"description": "Below-input live session deck and viewport switcher for Pi.",
+	"type": "module",
+	"license": "MIT",
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./extension": {
+			"types": "./dist/extension.js",
+			"import": "./dist/extension.js"
+		},
+		"./protocol": {
+			"types": "./dist/protocol.js",
+			"import": "./dist/protocol.js"
+		}
+	},
+	"pi": {
+		"extensions": [
+			"./dist/extension.js"
+		]
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"check": "biome check . && tsc --noEmit && vitest run && npm run build",
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"engines": {
+		"node": ">=23.6.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": ">=1.8.0 <2",
+		"@earendil-works/pi-tui": ">=1.8.0 <2"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.5.8",
+		"@earendil-works/pi-coding-agent": "1.8.0",
+		"@earendil-works/pi-tui": "1.8.0",
+		"@types/node": "24.13.3",
+		"typescript": "7.0.2",
+		"vitest": "4.1.12"
+	},
+	"overrides": {
+		"minimatch": "^11.0.10"
+	}
+}

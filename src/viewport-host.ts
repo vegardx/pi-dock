@@ -1,0 +1,197 @@
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import {
+	type Component,
+	Key,
+	matchesKey,
+	type TUI,
+	truncateToWidth,
+} from "@earendil-works/pi-tui";
+import { renderDockLines } from "./dock-view.js";
+import { type DockViewport, MAIN_VIEW_ID } from "./protocol.js";
+import {
+	activeViewId,
+	type DockSnapshot,
+	type DockState,
+	type reduceDockState,
+	selectedRow,
+} from "./state.js";
+
+export interface ViewportHostOptions {
+	readonly tui: TUI;
+	readonly theme: Theme;
+	readonly getState: () => DockState;
+	readonly getSnapshot: () => DockSnapshot;
+	readonly getActiveViewport: () => DockViewport | undefined;
+	readonly onDispatch: (action: Parameters<typeof reduceDockState>[1]) => void;
+	readonly onSelectView: (viewId: string) => void;
+	readonly onCloseToMain: () => void;
+}
+
+export interface ViewportHostComponent extends Component {
+	readonly capturesViewportInput: boolean;
+	dispose(): void;
+}
+
+/**
+ * Full-screen (`100% × 100%`) viewport container that renders the active
+ * subagent or workflow view on top and the symmetric session switcher
+ * (always including `main`) right below it.
+ */
+export function createViewportHostComponent(
+	options: ViewportHostOptions,
+): ViewportHostComponent {
+	let switcherFocused = false;
+	let switcherIndex = 0;
+
+	function currentSessionRows() {
+		return options.getSnapshot().sessionRows;
+	}
+
+	function clampSwitcher(): void {
+		const rows = currentSessionRows();
+		if (rows.length === 0) {
+			switcherIndex = 0;
+			switcherFocused = false;
+			return;
+		}
+		switcherIndex = Math.max(0, Math.min(switcherIndex, rows.length - 1));
+	}
+
+	function focusSwitcher(): void {
+		const rows = currentSessionRows();
+		if (rows.length === 0) return;
+		const currentId = activeViewId(options.getState());
+		// Default to `main` (index 0) when switching from a subagent/workflow so
+		// `↓` + `Enter` returns to main in two keystrokes.
+		switcherIndex = currentId === MAIN_VIEW_ID && rows.length > 1 ? 1 : 0;
+		switcherFocused = true;
+		options.tui.requestRender();
+	}
+
+	return {
+		get capturesViewportInput(): boolean {
+			return true;
+		},
+		invalidate(): void {
+			// Rendered dynamically from live provider state.
+		},
+		dispose(): void {
+			switcherFocused = false;
+		},
+		render(width: number): string[] {
+			const safeWidth = Math.max(24, width);
+			const totalRows = Math.max(12, options.tui.terminal?.rows ?? 24);
+			const state = options.getState();
+			const snapshot = options.getSnapshot();
+			const viewport = options.getActiveViewport();
+
+			clampSwitcher();
+
+			const switcherState: DockState = {
+				...state,
+				focused: switcherFocused,
+				activeTab: "sessions",
+				selectedIndex: switcherIndex,
+			};
+			const switcherLines = renderDockLines(
+				switcherState,
+				snapshot,
+				safeWidth,
+				options.theme,
+				{ forceShowSessions: true },
+			);
+			const hintLine = viewport?.renderHint
+				? truncateToWidth(
+						viewport.renderHint(safeWidth, options.theme),
+						safeWidth,
+					)
+				: undefined;
+			const divider = options.theme.fg("borderMuted", "─".repeat(safeWidth));
+
+			const chromeRows = 1 + (hintLine ? 1 : 0) + switcherLines.length;
+			const bodyHeight = Math.max(4, totalRows - chromeRows);
+
+			const rawBody = viewport
+				? viewport.renderBody(safeWidth, bodyHeight, options.theme)
+				: [options.theme.fg("dim", `Loading ${activeViewId(state)}…`)];
+
+			const lines: string[] = [];
+			for (let row = 0; row < bodyHeight; row += 1) {
+				lines.push(truncateToWidth(rawBody[row] ?? "", safeWidth));
+			}
+			lines.push(divider);
+			if (hintLine) lines.push(hintLine);
+			for (const line of switcherLines) {
+				lines.push(truncateToWidth(line, safeWidth));
+			}
+			return lines;
+		},
+		handleInput(data: string): void {
+			const snapshot = options.getSnapshot();
+			const viewport = options.getActiveViewport();
+
+			if (switcherFocused) {
+				const rows = snapshot.sessionRows;
+				if (matchesKey(data, Key.escape)) {
+					switcherFocused = false;
+					options.tui.requestRender();
+					return;
+				}
+				if (matchesKey(data, Key.up) || data === "k") {
+					if (switcherIndex <= 0) {
+						switcherFocused = false;
+					} else {
+						switcherIndex -= 1;
+					}
+					options.tui.requestRender();
+					return;
+				}
+				if (matchesKey(data, Key.down) || data === "j") {
+					if (rows.length > 0) {
+						switcherIndex = Math.min(rows.length - 1, switcherIndex + 1);
+					}
+					options.tui.requestRender();
+					return;
+				}
+				if (matchesKey(data, Key.enter)) {
+					const target = selectedRow(
+						{
+							...options.getState(),
+							focused: true,
+							activeTab: "sessions",
+							selectedIndex: switcherIndex,
+						},
+						snapshot,
+					);
+					switcherFocused = false;
+					if (!target || target.id === MAIN_VIEW_ID) {
+						options.onCloseToMain();
+						return;
+					}
+					options.onSelectView(target.id);
+					return;
+				}
+				return;
+			}
+
+			// Let the active subagent/workflow viewport consume keys first.
+			if (viewport?.handleInput(data)) {
+				options.tui.requestRender();
+				return;
+			}
+
+			if (matchesKey(data, Key.down)) {
+				focusSwitcher();
+				return;
+			}
+			if (matchesKey(data, Key.escape)) {
+				const stack = options.getState().viewStack;
+				if (stack.length > 2) {
+					options.onDispatch({ type: "pop-view" });
+				} else {
+					options.onCloseToMain();
+				}
+			}
+		},
+	};
+}
