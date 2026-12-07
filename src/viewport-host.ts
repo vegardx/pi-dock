@@ -24,7 +24,8 @@ export interface ViewportHostOptions {
 	readonly getActiveViewport: () => DockViewport | undefined;
 	readonly onDispatch: (action: Parameters<typeof reduceDockState>[1]) => void;
 	readonly onSelectView: (viewId: string) => void;
-	readonly onCloseToMain: () => void;
+	readonly onCloseToMain: (options?: { readonly keepFocus?: boolean }) => void;
+	readonly initialSwitcherFocused?: boolean;
 }
 
 export interface ViewportHostComponent extends Component {
@@ -41,11 +42,27 @@ export interface ViewportHostComponent extends Component {
 export function createViewportHostComponent(
 	options: ViewportHostOptions,
 ): ViewportHostComponent {
-	let switcherFocused = false;
+	let switcherFocused = options.initialSwitcherFocused === true;
 	let switcherIndex = 0;
 
 	function currentSessionRows() {
 		return options.getSnapshot().sessionRows;
+	}
+
+	function syncSwitcherToActive(): void {
+		const rows = currentSessionRows();
+		if (rows.length === 0) {
+			switcherIndex = 0;
+			switcherFocused = false;
+			return;
+		}
+		const currentId = activeViewId(options.getState());
+		const activeIdx = rows.findIndex((row) => row.id === currentId);
+		switcherIndex = activeIdx >= 0 ? activeIdx : 0;
+	}
+
+	if (switcherFocused) {
+		syncSwitcherToActive();
 	}
 
 	function clampSwitcher(): void {
@@ -166,15 +183,22 @@ export function createViewportHostComponent(
 						},
 						snapshot,
 					);
-					switcherFocused = false;
 					if (!target || target.id === MAIN_VIEW_ID) {
-						options.onCloseToMain();
+						// Preserve switcher focus on `main` (row 0) so flipping back and
+						// forth between sessions never loses focus or selection.
+						switcherFocused = false;
+						options.onCloseToMain({ keepFocus: true });
 						return;
 					}
 					if (target.id === activeViewId(options.getState())) {
+						// Pressing Enter on the already-active session drops focus cleanly
+						// into its input box.
+						switcherFocused = false;
 						options.tui.requestRender();
 						return;
 					}
+					// Keep switcher focused on the newly selected session so you can
+					// keep browsing with ↑/↓ + Enter without re-entering the switcher.
 					options.onSelectView(target.id);
 					return;
 				}

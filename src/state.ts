@@ -59,7 +59,7 @@ export type DockAction =
 			readonly push?: boolean;
 	  }
 	| { readonly type: "pop-view" }
-	| { readonly type: "return-main" }
+	| { readonly type: "return-main"; readonly keepFocus?: boolean }
 	| { readonly type: "reconcile"; readonly snapshot: DockSnapshot };
 
 export function createInitialDockState(): DockState {
@@ -293,7 +293,9 @@ export function reduceDockState(
 		case "return-main": {
 			return {
 				...state,
-				focused: false,
+				focused: action.keepFocus === true,
+				activeTab: "sessions",
+				selectedIndex: 0,
 				viewStack: [MAIN_VIEW_ID],
 			};
 		}

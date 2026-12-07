@@ -376,11 +376,32 @@ describe("pi-dock viewport host", () => {
 
 		// Press ↓ (not consumed by viewport) -> focuses switcher on the currently
 		// active session (`reviewer`, row 1), so ↑ selects `main` (row 0), and
-		// Enter switches cleanly back to main!
+		// Enter switches cleanly back to main while preserving switcher focus!
 		host.handleInput?.("\x1b[B");
 		host.handleInput?.("\x1b[A");
 		host.handleInput?.("\r");
-		expect(closed).toHaveBeenCalledTimes(1);
+		expect(closed).toHaveBeenCalledWith({ keepFocus: true });
+
+		// When opened from the main switcher (`initialSwitcherFocused: true`),
+		// focus stays on `reviewer` (row 1) so ↑ + Enter returns straight to main
+		// without needing an extra ↓ first.
+		closed.mockClear();
+		const hostPreserved = createViewportHostComponent({
+			tui,
+			theme,
+			getState: () => state,
+			getSnapshot: () => snapshot,
+			getActiveViewport: () => viewport,
+			initialSwitcherFocused: true,
+			onDispatch: (action) => {
+				state = reduceDockState(state, action);
+			},
+			onSelectView: selected,
+			onCloseToMain: closed,
+		});
+		hostPreserved.handleInput?.("\x1b[A");
+		hostPreserved.handleInput?.("\r");
+		expect(closed).toHaveBeenCalledWith({ keepFocus: true });
 	});
 });
 

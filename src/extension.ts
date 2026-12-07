@@ -132,9 +132,14 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 		activeViewportId = undefined;
 	}
 
-	function closeToMain(): void {
+	function closeToMain(options?: { readonly keepFocus?: boolean }): void {
 		disposeActiveViewport();
-		state = reduceDockState(state, { type: "return-main" });
+		const keepFocus =
+			options?.keepFocus === true && snapshot().sessionRows.length > 0;
+		state = reduceDockState(state, {
+			type: "return-main",
+			keepFocus,
+		});
 		const close = closeOverlay;
 		closeOverlay = undefined;
 		overlayOpen = false;
@@ -194,12 +199,14 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 
 	async function openView(
 		viewId: string,
-		options?: { readonly push?: boolean },
+		options?: { readonly push?: boolean; readonly keepSwitcherFocus?: boolean },
 	): Promise<void> {
 		const ctx = activeCtx;
 		if (!ctx?.hasUI) return;
 		if (viewId === MAIN_VIEW_ID) {
-			closeToMain();
+			closeToMain({
+				keepFocus: options?.keepSwitcherFocus === true,
+			});
 			return;
 		}
 
@@ -225,14 +232,15 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 						getState: () => state,
 						getSnapshot: () => snapshot(),
 						getActiveViewport: () => activeViewport,
+						initialSwitcherFocused: options?.keepSwitcherFocus === true,
 						onDispatch(action) {
 							dispatch(action);
 						},
 						onSelectView(nextId) {
-							void openView(nextId, { push: false });
+							void openView(nextId, { push: false, keepSwitcherFocus: true });
 						},
-						onCloseToMain() {
-							closeToMain();
+						onCloseToMain(closeOptions) {
+							closeToMain(closeOptions);
 						},
 					});
 				},
@@ -310,7 +318,7 @@ export default function piDockExtension(pi: ExtensionAPI): void {
 				return;
 			}
 			if (row.item.canOpenView) {
-				void openView(row.id);
+				void openView(row.id, { keepSwitcherFocus: true });
 				return;
 			}
 			const provider = findProviderForRow([...providers.values()], row);
