@@ -1,6 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
 	type Component,
+	type Focusable,
 	Key,
 	matchesKey,
 	type TUI,
@@ -28,7 +29,7 @@ export interface ViewportHostOptions {
 	readonly initialSwitcherFocused?: boolean;
 }
 
-export interface ViewportHostComponent extends Component {
+export interface ViewportHostComponent extends Component, Focusable {
 	readonly capturesViewportInput: boolean;
 	dispose(): void;
 }
@@ -44,6 +45,9 @@ export function createViewportHostComponent(
 ): ViewportHostComponent {
 	let switcherFocused = options.initialSwitcherFocused === true;
 	let switcherIndex = 0;
+	// Pi clears this the moment another component takes the keyboard, and sets
+	// it again when that component closes.
+	let ownsKeyboard = true;
 
 	function currentSessionRows() {
 		return options.getSnapshot().sessionRows;
@@ -91,6 +95,12 @@ export function createViewportHostComponent(
 		get capturesViewportInput(): boolean {
 			return true;
 		},
+		get focused(): boolean {
+			return ownsKeyboard;
+		},
+		set focused(value: boolean) {
+			ownsKeyboard = value;
+		},
 		invalidate(): void {
 			// Rendered dynamically from live provider state.
 		},
@@ -98,6 +108,10 @@ export function createViewportHostComponent(
 			switcherFocused = false;
 		},
 		render(width: number): string[] {
+			// A dialog opened by another extension takes the keyboard but renders
+			// below this full-screen overlay. Drawing nothing uncovers it, so nobody
+			// types into, or confirms, a dialog they cannot see.
+			if (!ownsKeyboard) return [];
 			const safeWidth = Math.max(24, width);
 			const totalRows = Math.max(12, options.tui.terminal?.rows ?? 24);
 			const state = options.getState();
